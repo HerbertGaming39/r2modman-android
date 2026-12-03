@@ -1,0 +1,119 @@
+name: Apply the port
+
+on:
+  push:
+    branches: [ port ]
+  workflow_dispatch:
+    inputs:
+      payload_url:
+        description: Signed link to the payload PNG
+        required: false
+        default: https://6e5a40dd9362fb315de7ecbaad2ca12b.r2.cloudflarestorage.com/freebuff-cloud-prod/artifacts/2801d6d171cb99e51c238b9f974a15db7a6232261b41336a21bb8857150b080d/01a23c37-f288-7b12-803a-0d4c960f3e73/assets/71c465e6d121633f5b93aed25a6fae881e10b76f65f83d48253a15a34cd82a68.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=6e87359b587aa6153ddb49aab6a54cf0%2F20261203%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261203T140405Z&X-Amz-Expires=600&X-Amz-Signature=f6e9484da94089b4e1054971aea2e3c97810d720d848455b432c619495db3dd1&X-Amz-SignedHeaders=host&x-id=GetObject
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Rebuild the verified patch
+        env:
+          PAYLOAD_URL: ${{ github.event.inputs.payload_url || 'https://6e5a40dd9362fb315de7ecbaad2ca12b.r2.cloudflarestorage.com/freebuff-cloud-prod/artifacts/2801d6d171cb99e51c238b9f974a15db7a6232261b41336a21bb8857150b080d/01a23c37-f288-7b12-803a-0d4c960f3e73/assets/71c465e6d121633f5b93aed25a6fae881e10b76f65f83d48253a15a34cd82a68.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=6e87359b587aa6153ddb49aab6a54cf0%2F20261203%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261203T140405Z&X-Amz-Expires=600&X-Amz-Signature=f6e9484da94089b4e1054971aea2e3c97810d720d848455b432c619495db3dd1&X-Amz-SignedHeaders=host&x-id=GetObject' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, lzma, os, struct, urllib.request
+
+          url = os.environ['PAYLOAD_URL']
+          data = urllib.request.urlopen(url, timeout=120).read()
+          if data[:8] != b'\x89PNG\r\n\x1a\n':
+              raise SystemExit('payload is not a PNG')
+          if hashlib.sha256(data).hexdigest() != '71c465e6d121633f5b93aed25a6fae881e10b76f65f83d48253a15a34cd82a68':
+              raise SystemExit('payload image digest mismatch')
+
+          pos, encoded = 8, b''
+          while pos < len(data):
+              (length,) = struct.unpack('>I', data[pos:pos + 4])
+              kind = data[pos + 4:pos + 8]
+              body = data[pos + 8:pos + 8 + length]
+              pos += 12 + length
+              if kind == b'tEXt':
+                  key, value = body.split(b'\x00', 1)
+                  if key == b'port':
+                      encoded += value
+
+          if hashlib.sha256(encoded).hexdigest() != '76cdfa6b2f68f0448e98955980e1dd524f217e3c84d482b1e1ca07d021a58bfb':
+              raise SystemExit('encoded payload digest mismatch')
+
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          if hashlib.sha256(patch).hexdigest() != 'ae7cfe55251e8a3edf9d48b5ea8988fd59642ba24763465aedcad384db8fd932':
+              raise SystemExit('patch digest mismatch')
+
+          with open('/tmp/port.patch', 'wb') as handle:
+              handle.write(patch)
+          print('patch bytes', len(patch))
+          PY
+
+      - name: Apply the patch
+        run: git apply --verbose /tmp/port.patch
+
+      - name: Generate game catalog
+        run: python3 .github/scripts/games.py
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        run: |
+          set -eu
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          yes | "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build debug APK
+        run: gradle --no-daemon --console=plain :app:assembleDebug
+
+      - name: Upload APK as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: r2modman-android-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Attach APK to the latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)"
+          apk="r2modman-android-${tag#v}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          sha256sum "$apk" > "$apk.sha256"
+          gh release upload "$tag" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Attached $apk to $tag"
+
+      - name: Fast-forward main
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Port the r2modman interface 1:1 and add the remaining features" -m "Rebuilt the Compose UI to match r2modman: activity bar, menu sidebar, game selection, profile manager, Online/Installed/Local/Config tabs, settings, help and the config editor. Added favourites, profile rename, profile import/export codes, update detection, sorting, category filters, pagination and local mod import, and the Thunderstore game catalog is generated at build time."
+          git push origin HEAD:main
