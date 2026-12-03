@@ -8,10 +8,11 @@ on:
       payload_url:
         description: Signed link to the payload PNG
         required: false
-        default: https://6e5a40dd9362fb315de7ecbaad2ca12b.r2.cloudflarestorage.com/freebuff-cloud-prod/artifacts/2801d6d171cb99e51c238b9f974a15db7a6232261b41336a21bb8857150b080d/01a23c37-f288-7b12-803a-0d4c960f3e73/assets/71c465e6d121633f5b93aed25a6fae881e10b76f65f83d48253a15a34cd82a68.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=6e87359b587aa6153ddb49aab6a54cf0%2F20261203%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261203T140405Z&X-Amz-Expires=600&X-Amz-Signature=f6e9484da94089b4e1054971aea2e3c97810d720d848455b432c619495db3dd1&X-Amz-SignedHeaders=host&x-id=GetObject
+        default: https://6e5a40dd9362fb315de7ecbaad2ca12b.r2.cloudflarestorage.com/freebuff-cloud-prod/artifacts/2801d6d171cb99e51c238b9f974a15db7a6232261b41336a21bb8857150b080d/01a23c37-f288-7b12-803a-0d4c960f3e73/assets/71c465e6d121633f5b93aed25a6fae881e10b76f65f83d48253a15a34cd82a68.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=6e87359b587aa6153ddb49aab6a54cf0%2F20261203%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261203T140902Z&X-Amz-Expires=600&X-Amz-Signature=bab882c07e9ec1ef0862abeee9230cfb8de0f0a915993d90c292c4a5375fc216&X-Amz-SignedHeaders=host&x-id=GetObject
 
 permissions:
   contents: write
+  workflows: write
 
 jobs:
   apply:
@@ -26,7 +27,7 @@ jobs:
 
       - name: Rebuild the verified patch
         env:
-          PAYLOAD_URL: ${{ github.event.inputs.payload_url || 'https://6e5a40dd9362fb315de7ecbaad2ca12b.r2.cloudflarestorage.com/freebuff-cloud-prod/artifacts/2801d6d171cb99e51c238b9f974a15db7a6232261b41336a21bb8857150b080d/01a23c37-f288-7b12-803a-0d4c960f3e73/assets/71c465e6d121633f5b93aed25a6fae881e10b76f65f83d48253a15a34cd82a68.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=6e87359b587aa6153ddb49aab6a54cf0%2F20261203%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261203T140405Z&X-Amz-Expires=600&X-Amz-Signature=f6e9484da94089b4e1054971aea2e3c97810d720d848455b432c619495db3dd1&X-Amz-SignedHeaders=host&x-id=GetObject' }}
+          PAYLOAD_URL: ${{ github.event.inputs.payload_url || 'https://6e5a40dd9362fb315de7ecbaad2ca12b.r2.cloudflarestorage.com/freebuff-cloud-prod/artifacts/2801d6d171cb99e51c238b9f974a15db7a6232261b41336a21bb8857150b080d/01a23c37-f288-7b12-803a-0d4c960f3e73/assets/71c465e6d121633f5b93aed25a6fae881e10b76f65f83d48253a15a34cd82a68.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=6e87359b587aa6153ddb49aab6a54cf0%2F20261203%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261203T140902Z&X-Amz-Expires=600&X-Amz-Signature=bab882c07e9ec1ef0862abeee9230cfb8de0f0a915993d90c292c4a5375fc216&X-Amz-SignedHeaders=host&x-id=GetObject' }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
