@@ -2,63 +2,95 @@ package com.r2modman.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.r2modman.android.data.Games
 
-sealed interface Screen {
-    data object Profiles : Screen
-    data class Profile(val name: String) : Screen
-    data class Package(val fullName: String) : Screen
-    data class Config(val profileName: String, val path: String) : Screen
-    data class Settings(val profileName: String) : Screen
+/** The manager sub-views, matching r2modman's sidebar entries. */
+enum class ManagerView { Online, Installed, Local, Config }
+
+sealed interface Route {
+    data object Games : Route
+    data class Profiles(val gameId: String) : Route
+    data object Manager : Route
+    data class ConfigEditor(val path: String) : Route
+    data object Settings : Route
+    data object Help : Route
 }
 
 @Composable
 fun RootScreen() {
     val vm: AppViewModel = viewModel()
-    val stack = remember { mutableStateListOf<Screen>(Screen.Profiles) }
+    var route by remember { mutableStateOf<Route>(Route.Games) }
+    val history = remember { mutableStateListOf<Route>() }
+    var managerView by remember { mutableStateOf(ManagerView.Installed) }
 
-    fun pop() {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex)
+    fun navigate(next: Route) {
+        history.add(route)
+        route = next
     }
 
-    BackHandler(enabled = stack.size > 1) { pop() }
+    fun back() {
+        if (history.isNotEmpty()) route = history.removeAt(history.lastIndex)
+    }
 
-    when (val current = stack.last()) {
-        Screen.Profiles -> ProfilesScreen(
-            vm = vm,
-            onOpenProfile = { name ->
-                vm.selectProfile(name)
-                stack.add(Screen.Profile(name))
-            },
-        )
+    BackHandler(enabled = history.isNotEmpty()) { back() }
 
-        is Screen.Profile -> ProfileScreen(
-            vm = vm,
-            profileName = current.name,
-            onBack = { pop() },
-            onOpenPackage = { fullName -> stack.add(Screen.Package(fullName)) },
-            onOpenConfig = { file -> stack.add(Screen.Config(current.name, file.absolutePath)) },
-            onOpenSettings = { stack.add(Screen.Settings(current.name)) },
-        )
+    ModmanTheme {
+        when (val current = route) {
+            Route.Games -> GameSelectionScreen(
+                vm = vm,
+                onOpenProfiles = { game ->
+                    vm.selectGame(game)
+                    navigate(Route.Profiles(game.id))
+                },
+                onOpenSettings = { navigate(Route.Settings) },
+                onOpenHelp = { navigate(Route.Help) },
+            )
 
-        is Screen.Package -> PackageDetailScreen(
-            vm = vm,
-            fullName = current.fullName,
-            onBack = { pop() },
-        )
+            is Route.Profiles -> ProfilesScreen(
+                vm = vm,
+                game = Games.byId(current.gameId),
+                onBack = { back() },
+                onOpenManager = {
+                    managerView = ManagerView.Installed
+                    navigate(Route.Manager)
+                },
+            )
 
-        is Screen.Config -> ConfigEditorScreen(
-            vm = vm,
-            path = current.path,
-            onBack = { pop() },
-        )
+            Route.Manager -> ManagerScreen(
+                vm = vm,
+                view = managerView,
+                onSelectView = { managerView = it },
+                onOpenGames = { navigate(Route.Games) },
+                onOpenProfiles = { navigate(Route.Profiles(vm.selectedGame.id)) },
+                onOpenConfig = { file -> navigate(Route.ConfigEditor(file.absolutePath)) },
+                onOpenSettings = { navigate(Route.Settings) },
+                onOpenHelp = { navigate(Route.Help) },
+            )
 
-        is Screen.Settings -> SettingsScreen(
-            vm = vm,
-            profileName = current.profileName,
-            onBack = { pop() },
-        )
+            is Route.ConfigEditor -> ConfigEditorScreen(
+                vm = vm,
+                path = current.path,
+                onBack = { back() },
+            )
+
+            Route.Settings -> SettingsScreen(
+                vm = vm,
+                onBack = { back() },
+                onOpenGames = { navigate(Route.Games) },
+                onOpenHelp = { navigate(Route.Help) },
+            )
+
+            Route.Help -> HelpScreen(
+                vm = vm,
+                onBack = { back() },
+                onOpenGames = { navigate(Route.Games) },
+            )
+        }
     }
 }

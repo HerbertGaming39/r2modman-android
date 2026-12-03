@@ -53,6 +53,26 @@ class ProfileRepository(private val context: Context) {
         return updated
     }
 
+    fun renameProfile(from: String, to: String): ProfileFile {
+        val index = readIndex()
+        val profile = index.profiles.firstOrNull { it.name == from } ?: return index
+        val clean = to.trim()
+        if (clean.isEmpty() || index.profiles.any { it.name.equals(clean, ignoreCase = true) }) return index
+
+        val oldDir = Paths.profileDir(context, from)
+        val newDir = File(Paths.profilesRoot(context), Paths.sanitize(clean))
+
+        if (!oldDir.renameTo(newDir)) {
+            oldDir.copyRecursively(newDir, overwrite = true)
+            oldDir.deleteRecursively()
+        }
+
+        val renamed = profile.copy(name = clean)
+        val updated = index.copy(profiles = index.profiles.map { if (it.name == from) renamed else it })
+        writeIndex(updated)
+        return updated
+    }
+
     fun deleteProfile(name: String): ProfileFile {
         val index = readIndex()
         if (index.profiles.none { it.name == name }) return index
