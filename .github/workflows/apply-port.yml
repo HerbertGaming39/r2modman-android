@@ -12,7 +12,6 @@ on:
 
 permissions:
   contents: write
-  workflows: write
 
 jobs:
   apply:
@@ -65,6 +64,9 @@ jobs:
 
       - name: Apply the patch
         run: git apply --verbose /tmp/port.patch
+
+      - name: Leave workflow files to the account push
+        run: git checkout -- .github/workflows/apk.yml
 
       - name: Generate game catalog
         run: python3 .github/scripts/games.py
